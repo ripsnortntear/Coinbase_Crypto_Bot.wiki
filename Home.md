@@ -22,13 +22,13 @@ Welcome to the official documentation and technical wiki for the **Coinbase Cryp
 ## 🌟 Core Architectural Principles
 
 ```mermaid
-graph TD
-    UI[Operations Terminal / Web UI] <-->|HTTP REST & WS| SVR[Embedded Express 5 & WS Server]
-    SVR <--> DB[(Embedded SQLite<br/>data/trading.db)]
-    SVR <--> RUNNER[BotRunner Engine]
-    RUNNER <--> STRAT[Trading Strategies<br/>DCA | Grid | Fee Shield]
-    RUNNER <--> CCXT[CCXT Unified Layer]
-    CCXT <-->|CDP REST & WS| CB[Coinbase Advanced Trade]
+flowchart TD
+    UI["Operations Terminal / Web UI"] <-->|"HTTP REST & WS"| SVR["Embedded Express 5 & WS Server"]
+    SVR <--> DB[("Embedded SQLite<br/>data/trading.db")]
+    SVR <--> RUNNER["BotRunner Engine"]
+    RUNNER <--> STRAT["Trading Strategies<br/>DCA • Grid • Fee Shield"]
+    RUNNER <--> CCXT["CCXT Unified Layer"]
+    CCXT <-->|"CDP REST & WS"| CB["Coinbase Advanced Trade"]
 ```
 
 1. **100% Self-Contained:** Zero external databases required. Uses Node.js 22 built-in `node:sqlite`.
