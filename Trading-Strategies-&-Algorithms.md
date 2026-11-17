@@ -57,3 +57,33 @@ Engineered for sideways / consolidation markets:
 
 * **Bollinger Bands:** Identifies oversold deviations when candles pierce the lower 2.0-sigma band, triggering mean-reversion entries.
 * **Momentum:** Filters trade signals using MACD histogram crossovers and RSI divergences to avoid entering falling knife downtrends.
+
+---
+
+## 6. 🎯 Trailing Take-Profit (`trailingTakeProfitPercentage`)
+
+Instead of exiting flat at `+2.0%` during a breakout, `DcaStrategy` supports **Trailing Take-Profit**:
+1. Once price crosses `takeProfitPercentage` (e.g., `+2.5%`), the trailing high-water mark (`peakPrice`) arms automatically.
+2. As price climbs, `peakPrice` ratchets upward.
+3. A sell only triggers when price pulls back by `trailingTakeProfitPercentage` (e.g., `0.35%`) from the peak — clamped at the Fee Shield floor so profits are never surrendered below `+2.0%`.
+
+---
+
+## 7. ⚖️ Portfolio Rebalancing & 📊 Continuous Market Making
+
+* **Portfolio Rebalancer (`rebalance`):** Monitors live portfolio weights against target percentages (e.g., `40% BTC / 40% ETH / 20% USD`) and places Maker-First rebalance sells/buys whenever drift exceeds `driftThresholdPct`.
+* **Continuous Market Maker (`market_maker`):** Quotes simultaneous `limit` bid and ask orders around mid-price (`spreadPct >= 1.0%` to clear maker fees) with automatic inventory skew and stale-quote cancellation.
+
+---
+
+## 8. 🧪 Historical Backtester & ⚡ Auto-Optimizer (Hyperopt)
+
+* **Zero-Look-Ahead Backtester (`POST /api/bots/backtest`):** Replays historical Coinbase/Kraken candles through `dca`, `bollinger`, `momentum_rsi`, or `grid` using realistic Maker (`0.40%`) or Taker (`0.90%`) fees and reports Net PnL, Win Rate, Max Drawdown, Sharpe Ratio, and Total Fees.
+* **Auto-Optimizer (`POST /api/bots/optimize`):** Sweeps 36 combinations of `takeProfitPercentage`, `trailingTakeProfitPercentage`, and `priceDropPercentage` in a single pass and ranks the top 5 configurations.
+
+---
+
+## 9. 🎨 Visual Strategy Canvas & 🔌 Hot-Swappable Plugins
+
+* **Visual Strategy Canvas (`custom_rule`):** Build `AND / OR` condition chains (`RSI`, `ML_PROB`, `PRICE`, `BB_LOWER`, `BB_UPPER`) directly in the **🎨 Canvas** modal without writing code.
+* **Hot-Swappable Strategy Plugins (`strategies/plugins/`):** Drop compiled `.js` `BaseStrategy` subclasses into `strategies/plugins/` and reload them live with `POST /api/bots/plugins/reload` without restarting the daemon.

@@ -36,3 +36,13 @@ API secrets and private keys from Coinbase Developer Platform are never stored i
 
 * **Graceful Termination (SIGTERM):** Intercepts shutdown signals, pauses active strategy loops, flushes database write-ahead logs, and closes WebSocket connections cleanly.
 * **Crash Recovery:** When managed under `systemd` (`Restart=always`) or Docker (`restart: unless-stopped`), unexpected process exits are immediately restarted and resume saved state from `data/trading.db`.
+
+---
+
+## 🛡️ 5. Live Trading Risk Guards & Continuous ML (v1.1.0)
+
+* **Market-Regime Guard (`src/engine/regime-guard.ts`):** Polls the free Crypto Fear & Greed Index (`alternative.me`) and `BTC/USD` 1h/24h volatility every 5 minutes (`BULL`, `NEUTRAL`, `CAUTION`, `CRASH_RISK`). Automatically blocks *new* buy entries during `CRASH_RISK` while allowing active Take-Profit exits.
+* **Continuous ML Retraining (`src/engine/ml-predictor.ts`):** Trains an online Logistic Regression classifier every 15 minutes on rolling RSI, returns, Bollinger position, and volume ratio with a 20% validation split. Optional entry gate via `ml_filter_enabled`.
+* **Global 24h Drawdown Circuit Breaker:** Checks 24-hour realized PnL every 30s against `max_daily_loss_usd` and trips `circuit_breaker_tripped` to halt new buys if breached.
+* **Per-Coin Exposure Caps:** `BaseStrategy.checkExposureCap()` enforces `max_coin_exposure_pct` (default `50%`) before opening new buy positions.
+* **Hybrid Maker-First Execution:** Attempts `postOnly` limit orders at top-of-book (`0.40%` maker fee) for 8 seconds before falling back to `market` orders.
