@@ -87,3 +87,15 @@ Instead of exiting flat at `+2.0%` during a breakout, `DcaStrategy` supports **T
 
 * **Visual Strategy Canvas (`custom_rule`):** Build `AND / OR` condition chains (`RSI`, `ML_PROB`, `PRICE`, `BB_LOWER`, `BB_UPPER`) directly in the **🎨 Canvas** modal without writing code.
 * **Hot-Swappable Strategy Plugins (`strategies/plugins/`):** Drop compiled `.js` `BaseStrategy` subclasses into `strategies/plugins/` and reload them live with `POST /api/bots/plugins/reload` without restarting the daemon.
+
+---
+
+## 10. 🤖 Daily 24h Hyperopt Fleet Auto-Rotator (`src/engine/daily-rotator.ts`)
+
+Every 24 hours (or on-demand via **📊 Status → 🤖 Run Daily Hyperopt Rotation Now** / `POST /api/bots/auto-rotate/run`):
+1. **Top 13 Liquid Market Sweep:** Dynamically pulls the 13 most liquid non-stablecoin `/USD` markets on Coinbase and runs **Hyperopt** (`240 × 1h` candles, `$1,000` capital, `Maker-First` fees) across both `dca` and `bollinger`.
+2. **Winner Selection:** Ranks by Sharpe, Return %, and Drawdown, selecting up to the top 2 profitable markets (`returnPct > 0`).
+3. **Open-Position Protection & Post-Close Re-Evaluation:**
+   * Flat non-winning bots are stopped and removed cleanly with their associated orders/trades.
+   * Any non-winning bot holding `>= $1.50` of an asset on Coinbase is **kept active** so it can exit at Take-Profit, while `pendingRotationBotIds` blocks it from starting a new buy cycle.
+   * The instant its sell order fills, `DailyRotator.onBotClosedPosition()` automatically fires to remove the flat bot and rotate the freed cash into the current #1 Hyperopt winner.
