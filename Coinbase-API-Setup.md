@@ -16,7 +16,7 @@ This guide explains how to create, configure, and connect your Coinbase Cloud De
 
 ### Step 1: Open Coinbase Developer Platform
 1. Log into your verified Coinbase account at [https://www.coinbase.com/](https://www.coinbase.com/).
-2. Navigate directly to the CDP API portal: **[https://portal.cdp.coinbase.com/access/api](https://portal.cdp.coinbase.com/access/api)**  
+2. Navigate directly to the CDP API portal: **[https://portal.cdp.coinbase.com/api-keys/secret](https://portal.cdp.coinbase.com/api-keys/secret)**  
    *(Or click Profile Icon ➔ Settings ➔ API Keys ➔ Create API Key)*.
 
 ### Step 2: Create a New API Key
