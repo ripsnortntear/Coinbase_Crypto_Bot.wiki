@@ -81,5 +81,10 @@ Use the **`cdp_api_key.json`** file directly! Place the file in the project dire
 ---
 
 ### 5. Order Rejection: `INSUFFICIENT_FUNDS`
-**Cause:** The account has less USD or USDC than the minimum base order threshold on Coinbase ($1.00 - $5.00 depending on pair).  
-**Solution:** The bot includes **Dynamic Capital Absorption** which automatically scales base orders to 25% of your available balance. Ensure your Coinbase account has at least $10-$20 in available cash (USD or USDC) to allow order execution.
+**Cause:** The account has less free USD or USDC than the strategy's buy order size.  
+**Solution:** `BaseStrategy.placeOrder()` and strategy entry paths (`DCA`, `Bollinger`, `Momentum`) now run a pre-flight `hasSufficientCash()` check against free USD/USDC before sending buy orders to Coinbase, pausing with a 5-minute cooldown instead of spamming rejections. Ensure your Coinbase account has sufficient free USD/USDC for your configured order sizes.
+
+---
+
+### 6. Clearing Engine Logs
+Use the **Clear Engine Logs** button in the **Engine Logs** tab (backed by `DELETE /api/system/logs`), or **Refresh Logs** to reload the latest entries.

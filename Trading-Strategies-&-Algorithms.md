@@ -47,16 +47,20 @@ The DCA strategy accumulates positions as price drops, lowering the average entr
 ## 4. 📊 Grid Trading Strategy
 
 Engineered for sideways / consolidation markets:
-* **Price Range:** Set Upper and Lower price boundaries (e.g., BTC between $85,000 and $95,000).
+* **Price Range & Bounds Guard:** Set Upper and Lower price boundaries with at least `grids >= 2` (validated on initialization to prevent division-by-zero intervals).
 * **Grid Density:** Splits the range into $N$ equal price intervals.
 * **Execution:** Buys lower grid lines and places immediate sell orders at the grid line above. As price oscillates, profits are locked in continuously without directional exposure.
 
 ---
 
-## 5. ⚡ Momentum & Bollinger Bands
+## 5. ⚡ Momentum (`momentum_rsi`) & Bollinger Bands (`bollinger`)
 
-* **Bollinger Bands:** Identifies oversold deviations when candles pierce the lower 2.0-sigma band, triggering mean-reversion entries.
-* **Momentum:** Filters trade signals using MACD histogram crossovers and RSI divergences to avoid entering falling knife downtrends.
+* **Bollinger Bands (`Period: 20, StdDev: 2` on `1h`):** Identifies oversold deviations when candles pierce the lower band, triggering mean-reversion entries and exiting at the middle band when the **2.0% Fee Shield** target is cleared.
+* **Momentum RSI (`Period: 14`, Oversold `30`, Overbought `70` on `1h`):** Enters on oversold RSI rebounds (`prevRsi <= 30 && curRsi > prevRsi`) and exits on overbought / Take-Profit or Stop-Loss.
+* **Restart Position Hydration (`hydratePositionFromDb()`):** Both strategies (plus `CustomRuleStrategy`) reconstruct open position size and weighted average entry price from SQLite `trades` on startup and ticks so service restarts never cause duplicate re-buys.
+* **60-Minute Post-Stop-Loss Cooldown:** After a stop-loss sell executes, new buy entries are paused for 60 minutes (`lastStopLossTime`) to prevent immediate whipsaw re-entries into a falling candle.
+* **Fee-Adjusted Net PnL:** Realized PnL deducts round-trip exchange fees (`0.9%` taker / `0.4%` maker) rather than recording gross price spread.
+* **Universal Pre-Flight Cash Guard:** `BaseStrategy.placeOrder()` and strategy entry paths verify free USD/USDC (`hasSufficientCash()`) before sending buy orders to Coinbase, with a 5-minute cooldown if cash is below order size.
 
 ---
 
@@ -93,9 +97,10 @@ Instead of exiting flat at `+2.0%` during a breakout, `DcaStrategy` supports **T
 ## 10. 🤖 Daily 24h Hyperopt Fleet Auto-Rotator (`src/engine/daily-rotator.ts`)
 
 Every 24 hours (or on-demand via **📊 Status → 🤖 Run Daily Hyperopt Rotation Now** / `POST /api/bots/auto-rotate/run`):
-1. **Top 13 Liquid Market Sweep:** Dynamically pulls the 13 most liquid non-stablecoin `/USD` markets on Coinbase and runs **Hyperopt** (`240 × 1h` candles, `$1,000` capital, `Maker-First` fees) across both `dca` and `bollinger`.
-2. **Winner Selection:** Ranks by Sharpe, Return %, and Drawdown, selecting up to the top 2 profitable markets (`returnPct > 0`).
-3. **Open-Position Protection & Post-Close Re-Evaluation:**
+1. **Top 13 Liquid Market Sweep:** Dynamically pulls the 13 most liquid non-stablecoin `/USD` markets on Coinbase and runs **Hyperopt** (`300 × 1h` candles, `$1,000` capital, `Maker-First` fees) across `dca`, `bollinger`, and `momentum_rsi`.
+2. **Winner Selection & Live Reload:** Ranks by Sharpe, Return %, and Drawdown, selecting up to the top 2 profitable markets (`returnPct > 0`). Existing active winning bots are restarted (`stopBot` → `startBot`) when updated so new parameters take effect immediately.
+3. **Strict Open-Trade Protection & Post-Close Re-Evaluation (`hasBotOpenPosition`):**
+   * Before removing any non-winning bot, the rotator checks **all three** sources: open DB `orders` (`open`/`pending`), open DB `trades` net buy quantity after the latest sell, and total exchange balance (`free + used`) `>= $1.00` (with a conservative fail-safe if ticker lookup fails while holding coins).
    * Flat non-winning bots are stopped and removed cleanly with their associated orders/trades.
-   * Any non-winning bot holding `>= $1.50` of an asset on Coinbase is **kept active** so it can exit at Take-Profit, while `pendingRotationBotIds` blocks it from starting a new buy cycle.
-   * The instant its sell order fills, `DailyRotator.onBotClosedPosition()` automatically fires to remove the flat bot and rotate the freed cash into the current #1 Hyperopt winner.
+   * Any non-winning bot with an open trade or order is **never destroyed** — it is kept active and queued in `pendingRotationBotIds` (logged under `Kept Open [...]`).
+   * The instant its sell order fills, `DailyRotator.onBotClosedPosition()` fires (retrying after 5s if a sweep is already in progress) to re-evaluate the fleet and rotate the freed cash into the current top Hyperopt winner.
