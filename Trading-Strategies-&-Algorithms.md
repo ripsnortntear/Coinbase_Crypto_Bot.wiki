@@ -87,10 +87,91 @@ Instead of exiting flat at `+2.0%` during a breakout, `DcaStrategy` supports **T
 
 ---
 
-## 9. 🎨 Visual Strategy Canvas & 🔌 Hot-Swappable Plugins
+## 9. 🎨 Visual Strategy Canvas & 🔌 Writing Custom Strategy Plugins
 
 * **Visual Strategy Canvas (`custom_rule`):** Build `AND / OR` condition chains (`RSI`, `ML_PROB`, `PRICE`, `BB_LOWER`, `BB_UPPER`) directly in the **🎨 Canvas** modal without writing code.
-* **Hot-Swappable Strategy Plugins (`strategies/plugins/`):** Drop compiled `.js` `BaseStrategy` subclasses into `strategies/plugins/` and reload them live with `POST /api/bots/plugins/reload` without restarting the daemon.
+* **Local Hot-Swappable Plugins (`dist/engine/strategies/plugins/`):** There is no external plugin store — `StrategyPluginLoader` is a local extension hook so you can write your own `BaseStrategy` subclasses in CommonJS `.js`, drop them into `dist/engine/strategies/plugins/`, and hot-load them with `POST /api/bots/plugins/reload` without restarting the daemon.
+
+### Example: Custom EMA Crossover Plugin (`dist/engine/strategies/plugins/ema-cross.js`)
+
+```js
+const { BaseStrategy } = require("../base-strategy");
+
+// Name used as `strategy_type` when creating a bot
+exports.strategyName = "ema_cross";
+
+exports.default = class EmaCrossStrategy extends BaseStrategy {
+  constructor(bot, account, exchangeManager) {
+    super(bot, account, exchangeManager);
+    const cfg = JSON.parse(bot.config_json || "{}");
+    this.orderAmountUsd = Number(cfg.orderAmount || 10);
+    this.takeProfitPct = Math.max(2.0, Number(cfg.takeProfitPercentage || 2.5));
+    this.stopLossPct = Number(cfg.stopLossPercentage || 6.0);
+    this.inPosition = false;
+    this.entryPrice = 0;
+    this.isPlacingOrder = false;
+  }
+
+  async initialize() {
+    const pos = this.hydratePositionFromDb();
+    this.inPosition = pos.inPosition;
+    this.entryPrice = pos.entryPrice;
+    this.log("info", `EMA Cross plugin ready (TP +${this.takeProfitPct}%)`);
+  }
+
+  async onTick(ticker) {
+    if (this.isPlacingOrder) return;
+    const pos = this.hydratePositionFromDb();
+    this.inPosition = pos.inPosition;
+    this.entryPrice = pos.entryPrice;
+    if (!this.inPosition || this.entryPrice <= 0) return;
+
+    const pnlPct = ((ticker.last - this.entryPrice) / this.entryPrice) * 100;
+    if (pnlPct >= this.takeProfitPct || pnlPct <= -this.stopLossPct) {
+      this.isPlacingOrder = true;
+      try {
+        const base = this.bot.symbol.split("/")[0];
+        const bals = await this.exchangeManager.fetchBalances(this.account, true);
+        const qty = Math.floor(Number(bals[base]?.free || 0) * 0.995 * 1e5) / 1e5;
+        if (qty * ticker.last >= 1.0) {
+          await this.placeOrder("sell", "market", ticker.last, qty, pnlPct > 0);
+        }
+      } finally {
+        this.isPlacingOrder = false;
+      }
+    }
+  }
+
+  async onCandle(candles) {
+    if (this.isPlacingOrder || this.inPosition || candles.length < 25) return;
+    const closes = candles.map((c) => c.close);
+    const ema = (arr, n) => {
+      const k = 2 / (n + 1);
+      return arr.reduce((prev, cur, i) => (i === 0 ? cur : cur * k + prev * (1 - k)));
+    };
+    const fast = ema(closes.slice(-9), 9);
+    const slow = ema(closes.slice(-21), 21);
+    const price = closes[closes.length - 1];
+
+    if (fast > slow && this.canEnterBuy().allowed) {
+      const cash = await this.hasSufficientCash(this.orderAmountUsd);
+      if (!cash.ok) return;
+      this.isPlacingOrder = true;
+      try {
+        const qty = Number((this.orderAmountUsd / price).toFixed(5));
+        await this.placeOrder("buy", "market", price, qty, true);
+      } finally {
+        this.isPlacingOrder = false;
+      }
+    }
+  }
+};
+```
+
+Reload plugins live without restarting:
+```bash
+curl -X POST http://127.0.0.1:29600/api/bots/plugins/reload
+```
 
 ---
 
